@@ -1,0 +1,14 @@
+id = "jei_horizon"
+name = "Just Enough Items (Horizon port)"
+version = "1.0.6"
+description = "JEI for Horizon: item list, recipes (R) and uses (U) of any item from vanilla, every mod and data packs, JEI search, bookmarks, cheat mode and recipe transfer."
+authors = ["TameemZ"]
+license = "MIT"
+# A wasm mod: `cargo horizon-mod build --wasm` compiles src/ to mod.wasm and writes [wasm].
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+[wasm]
+sha512 = "bbe42ace78c48fda98c6a841d507451af5af7e51ba5d142f81df47a4c4fb0a94a37cc3ce15a68c833c2bfbac38e7d3fc0cf4400a155df4e54a6af7514fc48f72"
+toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"

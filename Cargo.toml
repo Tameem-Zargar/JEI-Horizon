@@ -1,0 +1,10 @@
+[package]
+name = "mod-jei_horizon"
+version = "1.0.6"
+edition = "2024"
+
+[dependencies]
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
+
+[package.metadata.horizon]
+sdk = "11cd4438f756aa5ed1fb90802dfde0cf7a9e38be"
