@@ -1,6 +1,6 @@
 id = "jei_horizon"
 name = "Just Enough Items (Horizon port)"
-version = "1.0.6"
+version = "2.0.6"
 description = "Horizon port of mezz's Just Enough Items (https://github.com/mezz/JustEnoughItems): item list, recipes (R) and uses (U) of any item from vanilla, every mod and data packs, JEI search, bookmarks, cheat mode and recipe transfer."
 authors = ["mezz", "Nexus", "TameemZ"]
 license = "MIT"
@@ -10,5 +10,5 @@ side = "both"
 capabilities = ["registries"]
 
 [wasm]
-sha512 = "53e20463b0c98928b9d17354ebff0dae51f368114bec51983c715b18918cbe3531bbe16e113eee627f7158ea560a5e5817a904c7659143171bd364b2a23455c8"
+sha512 = "b69653191fe85be33434bfba2e094eadb315e0c663a89b15c1a142d6b29e239c5e1da7e40a68b80a3924327c81a520b8ef689f56f47e94e1d9c6bcf7dcb35ce9"
 toolchain = "1.99.1 58cf8f9c35b355199727627d07ae34a4e2846d67"
