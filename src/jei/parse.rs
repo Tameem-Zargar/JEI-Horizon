@@ -164,8 +164,61 @@ pub fn parse_value(id: &Id, v: &Value, source: Source) -> Result<Recipe, ParseEr
                 addition,
             };
         }
+        "minecraft:brewing" => {
+            r.category = Category::Brewing;
+            let mut reagent = obj
+                .get("reagent")
+                .or_else(|| obj.get("catalyst"))
+                .or_else(|| obj.get("addition"))
+                .or_else(|| obj.get("top"))
+                .map(ingredient)
+                .unwrap_or_default();
+            let mut base = obj
+                .get("base")
+                .or_else(|| obj.get("input"))
+                .or_else(|| obj.get("bottle"))
+                .or_else(|| obj.get("from"))
+                .map(ingredient)
+                .unwrap_or_default();
+            if reagent.is_empty()
+                && !base.is_empty()
+                && let Some(ing) = obj.get("ingredient")
+            {
+                reagent = ingredient(ing);
+            } else if base.is_empty()
+                && let Some(ing) = obj.get("ingredient")
+            {
+                base = ingredient(ing);
+            }
+            if (reagent.is_empty() || base.is_empty())
+                && let Some(arr) = obj.get("ingredients").and_then(Value::as_array)
+            {
+                if arr.len() >= 2 {
+                    if base.is_empty() {
+                        base = ingredient(&arr[0]);
+                    }
+                    if reagent.is_empty() {
+                        reagent = ingredient(&arr[1]);
+                    }
+                } else if arr.len() == 1 && base.is_empty() {
+                    base = ingredient(&arr[0]);
+                }
+            }
+            r.shape = Shape::Inputs(vec![reagent, base.clone(), base.clone(), base]);
+            for key in ["result", "results", "output", "outputs", "to"] {
+                if let Some(x) = obj.get(key) {
+                    match x {
+                        Value::Array(a) => r
+                            .outputs
+                            .extend(a.iter().filter_map(|e| result(Some(e), None))),
+                        other => r.outputs.extend(result(Some(other), obj.get("count"))),
+                    }
+                }
+            }
+        }
         p if p.starts_with("minecraft:crafting_special_")
-            || p == "minecraft:crafting_decorated_pot" =>
+            || p == "minecraft:crafting_decorated_pot"
+            || p == "minecraft:crafting_imbue" =>
         {
             r.special = true;
             r.shape = Shape::Inputs(vec![]);
@@ -273,11 +326,28 @@ fn add_ingredient(v: &Value, ing: &mut Ingredient) {
         }
         Value::Array(a) => a.iter().for_each(|x| add_ingredient(x, ing)),
         Value::Object(o) => {
-            if let Some(s) = o.get("item").and_then(Value::as_str) {
-                ing.items.push(Id::parse(s));
-            }
-            if let Some(s) = o.get("id").and_then(Value::as_str) {
-                ing.items.push(Id::parse(s));
+            if let Some(s) = o
+                .get("item")
+                .or_else(|| o.get("id"))
+                .and_then(Value::as_str)
+            {
+                if let Some(comp) = o.get("components") {
+                    ing.variants.push(Stack {
+                        item: Id::parse(s),
+                        count: 1,
+                        components: Some(comp.to_string()),
+                    });
+                } else if let Some(pot) = o.get("potion").and_then(Value::as_str) {
+                    ing.variants.push(Stack {
+                        item: Id::parse(s),
+                        count: 1,
+                        components: Some(format!(
+                            r#"{{"minecraft:potion_contents":{{"potion":"{pot}"}}}}"#
+                        )),
+                    });
+                } else {
+                    ing.items.push(Id::parse(s));
+                }
             }
             if let Some(s) = o.get("tag").and_then(Value::as_str) {
                 ing.tags.push(Id::parse(s.trim_start_matches('#')));

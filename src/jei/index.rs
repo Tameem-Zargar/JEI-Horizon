@@ -187,7 +187,12 @@ impl RecipeIndex {
             for o in &r.outputs {
                 push_unique(self.by_output.entry(o.item.clone()).or_default(), &r.id);
                 if let Some(c) = &o.components {
-                    push_unique(self.by_output_var.entry((o.item.clone(), c.clone())).or_default(), &r.id);
+                    push_unique(
+                        self.by_output_var
+                            .entry((o.item.clone(), variant_key(c)))
+                            .or_default(),
+                        &r.id,
+                    );
                 }
             }
             for ing in r.inputs() {
@@ -197,7 +202,12 @@ impl RecipeIndex {
                 for v in &ing.variants {
                     push_unique(self.by_input_item.entry(v.item.clone()).or_default(), &r.id);
                     if let Some(c) = &v.components {
-                        push_unique(self.by_input_var.entry((v.item.clone(), c.clone())).or_default(), &r.id);
+                        push_unique(
+                            self.by_input_var
+                                .entry((v.item.clone(), variant_key(c)))
+                                .or_default(),
+                            &r.id,
+                        );
                     }
                 }
                 for t in &ing.tags {
@@ -222,11 +232,16 @@ impl RecipeIndex {
 
     pub fn recipes_for_variant(&self, item: &Id, comp: Option<&str>) -> Vec<(Category, Vec<&Recipe>)> {
         debug_assert!(!self.dirty, "rebuild() the index before lookups");
-        if let Some(c) = comp
-            && let Some(exact) = self.by_output_var.get(&(item.clone(), c.to_string()))
-            && !exact.is_empty()
-        {
-            return self.group(exact.iter());
+        if let Some(c) = comp {
+            let key = (item.clone(), variant_key(c));
+            if let Some(exact) = self.by_output_var.get(&key)
+                && !exact.is_empty()
+            {
+                return self.group(exact.iter());
+            }
+            if self.by_output_var.keys().any(|(id, _)| id == item) {
+                return Vec::new();
+            }
         }
         self.group(self.by_output.get(item).into_iter().flatten())
     }
@@ -240,11 +255,15 @@ impl RecipeIndex {
     pub fn uses_of_variant(&self, item: &Id, comp: Option<&str>) -> Vec<(Category, Vec<&Recipe>)> {
         debug_assert!(!self.dirty, "rebuild() the index before lookups");
         let mut ids: Vec<&Id> = Vec::new();
-        if let Some(c) = comp
-            && let Some(exact) = self.by_input_var.get(&(item.clone(), c.to_string()))
-            && !exact.is_empty()
-        {
-            ids.extend(exact.iter());
+        if let Some(c) = comp {
+            let key = (item.clone(), variant_key(c));
+            if let Some(exact) = self.by_input_var.get(&key)
+                && !exact.is_empty()
+            {
+                ids.extend(exact.iter());
+            } else if !self.by_input_var.keys().any(|(id, _)| id == item) {
+                ids.extend(self.by_input_item.get(item).into_iter().flatten());
+            }
         } else {
             ids.extend(self.by_input_item.get(item).into_iter().flatten());
         }
@@ -289,6 +308,21 @@ impl RecipeIndex {
         out.retain(|i| seen.insert(i.clone()));
         out
     }
+}
+
+fn variant_key(comp: &str) -> String {
+    if let Some(idx) = comp.find("potion_contents")
+        && let Some(p_idx) = comp[idx..].find("potion")
+    {
+        let after = &comp[idx + p_idx + 6..];
+        if let Some(q1) = after.find('"') {
+            let rest = &after[q1 + 1..];
+            if let Some(q2) = rest.find('"') {
+                return format!("potion:{}", &rest[..q2]);
+            }
+        }
+    }
+    comp.split_whitespace().collect()
 }
 
 fn push_unique(v: &mut Vec<Id>, id: &Id) {

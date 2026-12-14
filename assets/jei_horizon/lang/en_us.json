@@ -9,14 +9,11 @@
   "jei_horizon.setting.show_mod_name.tooltip": "Show the mod name in JEI item and recipe tooltips.",
   "jei_horizon.setting.show_recipe_by": "Show Recipe Mod Name",
   "jei_horizon.setting.show_recipe_by.tooltip": "Show 'Recipe by: <mod>' on recipe output tooltips.",
-  "jei_horizon.setting.key_recipe": "Show Recipes Key",
-  "jei_horizon.setting.key_recipe.tooltip": "Key to show recipes for the hovered item.",
-  "jei_horizon.setting.key_uses": "Show Uses Key",
-  "jei_horizon.setting.key_uses.tooltip": "Key to show uses for the hovered item.",
-  "jei_horizon.setting.key_bookmark": "Bookmark Key",
-  "jei_horizon.setting.key_bookmark.tooltip": "Key to bookmark or unbookmark the hovered item.",
-  "jei_horizon.setting.key_back": "History Back Key",
-  "jei_horizon.setting.key_back.tooltip": "Key to go back to the previous recipe page.",
-  "jei_horizon.setting.key_toggle_overlay": "Toggle Overlay Key (Ctrl+Key)",
-  "jei_horizon.setting.key_toggle_overlay.tooltip": "Key (with Ctrl) to hide or show the JEI item list."
+  "jei_horizon.key.category": "JEI",
+  "jei_horizon.key.recipes": "Recipes",
+  "jei_horizon.key.uses": "Uses",
+  "jei_horizon.key.favorite": "Favorite",
+  "jei_horizon.key.focus_search": "Focus Search Bar",
+  "jei_horizon.key.toggle_jei": "Toggle JEI",
+  "jei_horizon.key.history_back": "History Back"
 }

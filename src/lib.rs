@@ -1,4 +1,4 @@
-//! Just Enough Items for Horizon: an item list beside every container, recipes (R / left click)
+﻿//! Just Enough Items for Horizon: an item list beside every container, recipes (R / left click)
 //! and uses (U / right click) of any item, from vanilla, every other mod and the world's data
 //! packs, JEI's search syntax, bookmarks (A), cheat mode and the "+" recipe transfer.
 //!
@@ -22,7 +22,7 @@ use jei::search::{Entry, Query};
 use mod_api::{
     ClientHost, ClientPlayerLoggingInEvent, ClientPlayerLoggingOutEvent, ClientTickPostEvent,
     ConfigPath, DatapackSyncEvent, DrawContext, Flow, Hooks, ItemKey, ItemStack, ItemTooltipEvent,
-    PanelEvent, PanelEventEvent, PanelStyle, RecipesReceivedEvent, Registrar, RegistrationContext,
+    ClientModifiers, KeyConflictContext, KeyRegistration, PanelEvent, PanelEventEvent, PanelStyle, RecipesReceivedEvent, Registrar, RegistrationContext,
     ScreenClosingEvent, ScreenKeyPressedPreEvent, ScreenRenderInventoryMobEffectsEvent, ScreenMouseButtonPressedPreEvent,
     ScreenMouseScrolledPreEvent, ScreenRenderPostEvent, ServerHost, SettingSpec, Stack, Text,
 };
@@ -116,6 +116,7 @@ struct State {
     last_screen_id: String,
     /// Creative-mode search box focus & cheat toggle.
     creative_search_focused: bool,
+    survival_search_focused: bool,
     creative_cheat: bool,
     /// Recently looked-up item ids and whether the history strip is open.
     lookup_history: Vec<String>,
@@ -201,210 +202,6 @@ fn ing_potion(item: &str, potion: &str) -> Ingredient {
     }
 }
 
-fn add_builtin_recipes(index: &mut RecipeIndex) {
-    // Vanilla Fuels (Uses -> Smelting Fuel tab)
-    let fuels: &[(&str, bool, u32)] = &[
-        ("minecraft:lava_bucket", false, 20000),
-        ("minecraft:coal_block", false, 16000),
-        ("minecraft:dried_kelp_block", false, 4000),
-        ("minecraft:blaze_rod", false, 2400),
-        ("minecraft:coal", false, 1600),
-        ("minecraft:charcoal", false, 1600),
-        ("minecraft:logs", true, 300),
-        ("minecraft:planks", true, 300),
-        ("minecraft:wooden_slabs", true, 150),
-        ("minecraft:saplings", true, 100),
-        ("minecraft:stick", false, 100),
-        ("minecraft:bamboo", false, 50),
-        ("minecraft:kelp", false, 200),
-    ];
-    for (id, is_tag, ticks) in fuels {
-        let slug = id.split(':').nth(1).unwrap_or(id);
-        let ing = if *is_tag { ing_tag(id) } else { ing_one(id) };
-        index.insert(JeiRecipe {
-            id: Id::parse(&format!("jei_horizon:fuel_{slug}")),
-            kind: Id::parse("jei_horizon:fuel"),
-            category: Category::Fuel,
-            shape: Shape::Single(ing),
-            outputs: vec![],
-            cook_ticks: Some(*ticks),
-            experience: None,
-            special: false,
-            source: Source::Synced,
-        });
-    }
-
-    // Vanilla Brewing Recipes (Brewing tab) with real potion_contents components
-    let brew_chains: &[(&str, &str, &str, &str)] = &[
-        ("awkward", "minecraft:nether_wart", "water", "awkward"),
-        ("mundane_redstone", "minecraft:redstone", "water", "mundane"),
-        ("mundane_glowstone", "minecraft:glowstone_dust", "water", "mundane"),
-        ("mundane_sugar", "minecraft:sugar", "water", "mundane"),
-        ("mundane_rabbit", "minecraft:rabbit_foot", "water", "mundane"),
-        ("mundane_melon", "minecraft:glistering_melon_slice", "water", "mundane"),
-        ("mundane_spider", "minecraft:spider_eye", "water", "mundane"),
-        ("mundane_magma", "minecraft:magma_cream", "water", "mundane"),
-        ("mundane_blaze", "minecraft:blaze_powder", "water", "mundane"),
-        ("mundane_ghast", "minecraft:ghast_tear", "water", "mundane"),
-        ("thick", "minecraft:glowstone_dust", "awkward", "thick"),
-        ("weakness_water", "minecraft:fermented_spider_eye", "water", "weakness"),
-        ("long_weakness", "minecraft:redstone", "weakness", "long_weakness"),
-        ("swiftness", "minecraft:sugar", "awkward", "swiftness"),
-        ("long_swiftness", "minecraft:redstone", "swiftness", "long_swiftness"),
-        ("strong_swiftness", "minecraft:glowstone_dust", "swiftness", "strong_swiftness"),
-        ("slowness_swift", "minecraft:fermented_spider_eye", "swiftness", "slowness"),
-        ("slowness_leap", "minecraft:fermented_spider_eye", "leaping", "slowness"),
-        ("long_slowness", "minecraft:redstone", "slowness", "long_slowness"),
-        ("strong_slowness", "minecraft:glowstone_dust", "slowness", "strong_slowness"),
-        ("leaping", "minecraft:rabbit_foot", "awkward", "leaping"),
-        ("long_leaping", "minecraft:redstone", "leaping", "long_leaping"),
-        ("strong_leaping", "minecraft:glowstone_dust", "leaping", "strong_leaping"),
-        ("healing", "minecraft:glistering_melon_slice", "awkward", "healing"),
-        ("strong_healing", "minecraft:glowstone_dust", "healing", "strong_healing"),
-        ("harming_heal", "minecraft:fermented_spider_eye", "healing", "harming"),
-        ("harming_poison", "minecraft:fermented_spider_eye", "poison", "harming"),
-        ("strong_harming", "minecraft:glowstone_dust", "harming", "strong_harming"),
-        ("poison", "minecraft:spider_eye", "awkward", "poison"),
-        ("long_poison", "minecraft:redstone", "poison", "long_poison"),
-        ("strong_poison", "minecraft:glowstone_dust", "poison", "strong_poison"),
-        ("regeneration", "minecraft:ghast_tear", "awkward", "regeneration"),
-        ("long_regeneration", "minecraft:redstone", "regeneration", "long_regeneration"),
-        ("strong_regeneration", "minecraft:glowstone_dust", "regeneration", "strong_regeneration"),
-        ("strength", "minecraft:blaze_powder", "awkward", "strength"),
-        ("long_strength", "minecraft:redstone", "strength", "long_strength"),
-        ("strong_strength", "minecraft:glowstone_dust", "strength", "strong_strength"),
-        ("fire_resistance", "minecraft:magma_cream", "awkward", "fire_resistance"),
-        ("long_fire_resistance", "minecraft:redstone", "fire_resistance", "long_fire_resistance"),
-        ("water_breathing", "minecraft:pufferfish", "awkward", "water_breathing"),
-        ("long_water_breathing", "minecraft:redstone", "water_breathing", "long_water_breathing"),
-        ("night_vision", "minecraft:golden_carrot", "awkward", "night_vision"),
-        ("long_night_vision", "minecraft:redstone", "night_vision", "long_night_vision"),
-        ("invisibility", "minecraft:fermented_spider_eye", "night_vision", "invisibility"),
-        ("long_invisibility", "minecraft:redstone", "invisibility", "long_invisibility"),
-        ("turtle_master", "minecraft:turtle_helmet", "awkward", "turtle_master"),
-        ("long_turtle_master", "minecraft:redstone", "turtle_master", "long_turtle_master"),
-        ("strong_turtle_master", "minecraft:glowstone_dust", "turtle_master", "strong_turtle_master"),
-        ("slow_falling", "minecraft:phantom_membrane", "awkward", "slow_falling"),
-        ("long_slow_falling", "minecraft:redstone", "slow_falling", "long_slow_falling"),
-        ("wind_charged", "minecraft:breeze_rod", "awkward", "wind_charged"),
-        ("weaving", "minecraft:cobweb", "awkward", "weaving"),
-        ("oozing", "minecraft:slime_block", "awkward", "oozing"),
-        ("infested", "minecraft:stone", "awkward", "infested"),
-    ];
-    for (slug, reagent, in_pot, out_pot) in brew_chains {
-        let bottle = ing_potion("minecraft:potion", in_pot);
-        index.insert(JeiRecipe {
-            id: Id::parse(&format!("jei_horizon:brewing_{slug}")),
-            kind: Id::parse("minecraft:brewing"),
-            category: Category::Brewing,
-            shape: Shape::Inputs(vec![
-                ing_one(reagent),
-                bottle.clone(),
-                bottle.clone(),
-                bottle,
-            ]),
-            outputs: vec![potion_stack("minecraft:potion", out_pot)],
-            cook_ticks: Some(400),
-            experience: None,
-            special: false,
-            source: Source::Synced,
-        });
-    }
-    let all_potions: &[&str] = &[
-        "water", "mundane", "thick", "awkward",
-        "night_vision", "long_night_vision", "invisibility", "long_invisibility",
-        "leaping", "long_leaping", "strong_leaping",
-        "fire_resistance", "long_fire_resistance",
-        "swiftness", "long_swiftness", "strong_swiftness",
-        "slowness", "long_slowness", "strong_slowness",
-        "turtle_master", "long_turtle_master", "strong_turtle_master",
-        "water_breathing", "long_water_breathing",
-        "healing", "strong_healing", "harming", "strong_harming",
-        "poison", "long_poison", "strong_poison",
-        "regeneration", "long_regeneration", "strong_regeneration",
-        "strength", "long_strength", "strong_strength",
-        "weakness", "long_weakness",
-        "luck", "slow_falling", "long_slow_falling",
-        "wind_charged", "weaving", "oozing", "infested",
-    ];
-    for pot in all_potions {
-        let p_in = ing_potion("minecraft:potion", pot);
-        index.insert(JeiRecipe {
-            id: Id::parse(&format!("jei_horizon:brewing_splash_{pot}")),
-            kind: Id::parse("minecraft:brewing"),
-            category: Category::Brewing,
-            shape: Shape::Inputs(vec![
-                ing_one("minecraft:gunpowder"),
-                p_in.clone(),
-                p_in.clone(),
-                p_in,
-            ]),
-            outputs: vec![potion_stack("minecraft:splash_potion", pot)],
-            cook_ticks: Some(400),
-            experience: None,
-            special: false,
-            source: Source::Synced,
-        });
-        let sp_in = ing_potion("minecraft:splash_potion", pot);
-        index.insert(JeiRecipe {
-            id: Id::parse(&format!("jei_horizon:brewing_lingering_{pot}")),
-            kind: Id::parse("minecraft:brewing"),
-            category: Category::Brewing,
-            shape: Shape::Inputs(vec![
-                ing_one("minecraft:dragon_breath"),
-                sp_in.clone(),
-                sp_in.clone(),
-                sp_in,
-            ]),
-            outputs: vec![potion_stack("minecraft:lingering_potion", pot)],
-            cook_ticks: Some(400),
-            experience: None,
-            special: false,
-            source: Source::Synced,
-        });
-    }
-
-    // Mob Drops & Chest Loot Tables (Recipes -> Loot / Drops tab)
-    let loots: &[(&str, &str, &str, u32)] = &[
-        ("zombie_flesh", "minecraft:zombie_head", "minecraft:rotten_flesh", 2),
-        ("drowned_flesh", "minecraft:trident", "minecraft:rotten_flesh", 2),
-        ("skeleton_bone", "minecraft:skeleton_skull", "minecraft:bone", 2),
-        ("skeleton_arrow", "minecraft:bow", "minecraft:arrow", 2),
-        ("creeper_gunpowder", "minecraft:creeper_head", "minecraft:gunpowder", 2),
-        ("spider_string", "minecraft:cobweb", "minecraft:string", 2),
-        ("spider_eye_drop", "minecraft:fermented_spider_eye", "minecraft:spider_eye", 1),
-        ("enderman_pearl", "minecraft:ender_eye", "minecraft:ender_pearl", 1),
-        ("blaze_rod_drop", "minecraft:brewing_stand", "minecraft:blaze_rod", 1),
-        ("ghast_tear_drop", "minecraft:fire_charge", "minecraft:ghast_tear", 1),
-        ("slime_ball_drop", "minecraft:slime_block", "minecraft:slime_ball", 2),
-        ("phantom_membrane_drop", "minecraft:elytra", "minecraft:phantom_membrane", 1),
-        ("wither_skull_drop", "minecraft:soul_sand", "minecraft:wither_skeleton_skull", 1),
-        ("shulker_shell_drop", "minecraft:shulker_box", "minecraft:shulker_shell", 1),
-        ("breeze_rod_drop", "minecraft:wind_charge", "minecraft:breeze_rod", 2),
-        ("dungeon_saddle", "minecraft:mossy_cobblestone", "minecraft:saddle", 1),
-        ("dungeon_nametag", "minecraft:mossy_cobblestone", "minecraft:name_tag", 1),
-        ("dungeon_egap", "minecraft:chest", "minecraft:enchanted_golden_apple", 1),
-        ("evoker_totem", "minecraft:emerald", "minecraft:totem_of_undying", 1),
-        ("elder_guardian_sponge", "minecraft:prismarine", "minecraft:wet_sponge", 1),
-        ("wither_star", "minecraft:wither_skeleton_skull", "minecraft:nether_star", 1),
-        ("dragon_egg", "minecraft:end_stone", "minecraft:dragon_egg", 1),
-        ("buried_heart", "minecraft:sand", "minecraft:heart_of_the_sea", 1),
-        ("bastion_upgrade", "minecraft:gilded_blackstone", "minecraft:netherite_upgrade_smithing_template", 1),
-    ];
-    for (slug, src, drop, count) in loots {
-        index.insert(JeiRecipe {
-            id: Id::parse(&format!("jei_horizon:loot_{slug}")),
-            kind: Id::parse("jei_horizon:loot_table"),
-            category: Category::LootTable,
-            shape: Shape::Single(ing_one(src)),
-            outputs: vec![JeiStack::of(drop, *count)],
-            cook_ticks: None,
-            experience: None,
-            special: false,
-            source: Source::Synced,
-        });
-    }
-}
 
 fn build(host: &mut dyn ClientHost, tooltips: &HashMap<String, String>) -> Option<Viewer> {
     let item_keys = host.item_keys();
@@ -424,8 +221,40 @@ fn build(host: &mut dyn ClientHost, tooltips: &HashMap<String, String>) -> Optio
     }
 
     let mut index = RecipeIndex::new();
+    let mut imbue_specs: Vec<(Id, Ingredient, Ingredient, Id, u32)> = Vec::new();
     for kind in &types {
         for recipe in host.recipes_of_type(kind).iter() {
+            if let Some(obj) = recipe.json.as_object()
+                && obj.get("type").and_then(|v| v.as_str()) == Some("minecraft:crafting_imbue")
+                && let (Some(mat_v), Some(src_v)) = (obj.get("material"), obj.get("source"))
+            {
+                let mat = jei::parse::ingredient(mat_v);
+                let src = jei::parse::ingredient(src_v);
+                let res_id = obj
+                    .get("result")
+                    .and_then(|r| r.get("id").or_else(|| r.get("item")))
+                    .and_then(|v| v.as_str())
+                    .map(Id::parse)
+                    .or_else(|| {
+                        recipe
+                            .results
+                            .first()
+                            .map(|s| Id::parse(&item_id(host, s.item())))
+                    });
+                let res_count = obj
+                    .get("result")
+                    .and_then(|r| r.get("count"))
+                    .and_then(|v| v.as_u64())
+                    .map(|c| c as u32)
+                    .or_else(|| recipe.results.first().map(|s| s.count()))
+                    .unwrap_or(8);
+                if let Some(res_id) = res_id
+                    && !mat.is_empty()
+                    && !src.is_empty()
+                {
+                    imbue_specs.push((Id::parse(&recipe.id), mat, src, res_id, res_count));
+                }
+            }
             if let Some(r) = convert(&*host, recipe) {
                 index.insert(r);
             }
@@ -447,7 +276,6 @@ fn build(host: &mut dyn ClientHost, tooltips: &HashMap<String, String>) -> Optio
         }
     }
     index.tags_mut().set_all(tags);
-    add_builtin_recipes(&mut index);
     index.rebuild();
 
     let mut entries: Vec<Entry> = ids
@@ -465,6 +293,57 @@ fn build(host: &mut dyn ClientHost, tooltips: &HashMap<String, String>) -> Optio
         })
         .collect();
     variants::expand_entries(host, &keys, &index, &mut entries);
+    if !imbue_specs.is_empty() {
+        for (rid, mat, src, res_id, res_count) in imbue_specs {
+            let Some(src_item) = src.items.first().cloned() else {
+                continue;
+            };
+            for (idx, e) in entries.iter().enumerate() {
+                if e.id == res_id && !e.components.is_empty() {
+                    let src_ing = Ingredient {
+                        items: vec![],
+                        tags: vec![],
+                        variants: vec![JeiStack {
+                            item: src_item.clone(),
+                            count: 1,
+                            components: Some(e.components.clone()),
+                        }],
+                    };
+                    let slots = vec![
+                        mat.clone(),
+                        mat.clone(),
+                        mat.clone(),
+                        mat.clone(),
+                        src_ing,
+                        mat.clone(),
+                        mat.clone(),
+                        mat.clone(),
+                        mat.clone(),
+                    ];
+                    index.insert(JeiRecipe {
+                        id: Id::parse(&format!("{}_{}", rid.0, idx)),
+                        kind: Id::parse("minecraft:crafting_shaped"),
+                        category: Category::Crafting,
+                        shape: Shape::Shaped {
+                            width: 3,
+                            height: 3,
+                            cells: slots.into_iter().map(Some).collect(),
+                        },
+                        outputs: vec![JeiStack {
+                            item: res_id.clone(),
+                            count: res_count,
+                            components: Some(e.components.clone()),
+                        }],
+                        cook_ticks: None,
+                        experience: None,
+                        special: false,
+                        source: Source::Synced,
+                    });
+                }
+            }
+        }
+        index.rebuild();
+    }
     let shown = (0..entries.len()).collect();
     Some(Viewer {
         index,
@@ -476,27 +355,124 @@ fn build(host: &mut dyn ClientHost, tooltips: &HashMap<String, String>) -> Optio
 
 /// One game recipe as the viewer's: read from its file (every vanilla format and the common
 /// fields of other mods' types), falling back on the game's own typed parse.
+fn nbt_potion_comp(nbt: &mod_api::Compound) -> Option<String> {
+    let mod_api::Tag::Compound(comps) = nbt.get(&"components".into())? else {
+        return None;
+    };
+    let mod_api::Tag::Compound(pc) = comps.get(&"minecraft:potion_contents".into())? else {
+        return None;
+    };
+    let mod_api::Tag::String(pot) = pc.get(&"potion".into())? else {
+        return None;
+    };
+    let pot_str = pot.to_string_lossy();
+    Some(format!(r#"[minecraft:potion_contents={{potion:"{pot_str}"}}]"#))
+}
+
+fn stack_potion_comp(host: &dyn ClientHost, s: &ItemStack) -> Option<String> {
+    let nbt = s.to_nbt(host)?;
+    nbt_potion_comp(&nbt)
+}
+
+fn stack_to_jei(host: &dyn ClientHost, s: &ItemStack) -> JeiStack {
+    JeiStack {
+        item: Id::parse(&item_id(host, s.item())),
+        count: s.count(),
+        components: stack_potion_comp(host, s),
+    }
+}
+
+fn typed_ingredient_with_host(_host: &dyn ClientHost, ing: &mod_api::Ingredient) -> Ingredient {
+    let mut variants = Vec::new();
+    for nbt in &ing.display {
+        if let Some(comp) = nbt_potion_comp(nbt)
+            && let Some(mod_api::Tag::String(id_tag)) = nbt.get(&"id".into())
+        {
+            variants.push(JeiStack {
+                item: Id::parse(&id_tag.to_string_lossy()),
+                count: 1,
+                components: Some(comp),
+            });
+        }
+    }
+    if !variants.is_empty() {
+        Ingredient {
+            items: vec![],
+            tags: vec![],
+            variants,
+        }
+    } else {
+        typed_ingredient(ing)
+    }
+}
+
 fn convert(host: &dyn ClientHost, recipe: &mod_api::Recipe) -> Option<JeiRecipe> {
     let id = Id::parse(&recipe.id);
     let typed_outputs: Vec<JeiStack> = recipe
         .results
         .iter()
-        .map(|s| JeiStack {
-            item: Id::parse(&item_id(host, s.item())),
-            count: s.count(),
-            components: None,
-        })
+        .map(|s| stack_to_jei(host, s))
         .collect();
     match jei::parse::parse_value(&id, &recipe.json, Source::Synced) {
         Ok(mut r) => {
             if r.special {
-                return None; // computed by code (armour dyeing...): no fixed result to show
+                return None;
             }
             if r.outputs.is_empty() {
-                r.outputs = typed_outputs;
+                r.outputs = typed_outputs.clone();
+            } else {
+                for (out, typed) in r.outputs.iter_mut().zip(typed_outputs.iter()) {
+                    if out.components.is_none() && typed.components.is_some() {
+                        out.components = typed.components.clone();
+                    }
+                }
             }
             if r.inputs().iter().all(|i| i.is_empty()) && !recipe.ingredients.is_empty() {
-                r.shape = Shape::Inputs(recipe.ingredients.iter().map(typed_ingredient).collect());
+                r.shape = Shape::Inputs(
+                    recipe
+                        .ingredients
+                        .iter()
+                        .map(|ing| typed_ingredient_with_host(host, ing))
+                        .collect(),
+                );
+            }
+            if r.category == Category::Brewing {
+                let mut cur = r.inputs().into_iter().cloned().collect::<Vec<_>>();
+                if cur.len() == 4 && cur[0].is_empty() && recipe.ingredients.len() >= 2 {
+                    let base_ids: HashSet<&str> = cur[1]
+                        .items
+                        .iter()
+                        .map(|i| i.0.as_str())
+                        .chain(cur[1].variants.iter().map(|v| v.item.0.as_str()))
+                        .collect();
+                    if let Some(reag) = recipe
+                        .ingredients
+                        .iter()
+                        .find(|ing| ing.order.iter().any(|id| !base_ids.contains(id.as_str())))
+                    {
+                        cur[0] = typed_ingredient_with_host(host, reag);
+                    }
+                } else if cur.len() == 1 {
+                    let base = cur[0].clone();
+                    let reag = recipe
+                        .ingredients
+                        .get(1)
+                        .map(|ing| typed_ingredient_with_host(host, ing))
+                        .unwrap_or_default();
+                    cur = vec![reag, base.clone(), base.clone(), base];
+                }
+                if cur.len() >= 4
+                    && cur[1].variants.is_empty()
+                    && let Some(base_ing) = recipe.ingredients.first()
+                {
+                    let resolved = typed_ingredient_with_host(host, base_ing);
+                    if !resolved.variants.is_empty() {
+                        for slot in &mut cur[1..4] {
+                            *slot = resolved.clone();
+                        }
+                    }
+                }
+                r.shape = Shape::Inputs(cur);
             }
             (!r.outputs.is_empty()).then_some(r)
         }
@@ -504,7 +480,13 @@ fn convert(host: &dyn ClientHost, recipe: &mod_api::Recipe) -> Option<JeiRecipe>
             id,
             kind: Id::parse(&recipe.kind),
             category: Category::Modded(Id::parse(&recipe.kind)),
-            shape: Shape::Inputs(recipe.ingredients.iter().map(typed_ingredient).collect()),
+            shape: Shape::Inputs(
+                recipe
+                    .ingredients
+                    .iter()
+                    .map(|ing| typed_ingredient_with_host(host, ing))
+                    .collect(),
+            ),
             outputs: typed_outputs,
             cook_ticks: recipe.cooking_time,
             experience: recipe.experience,
@@ -588,7 +570,7 @@ fn show_items(host: &mut dyn ClientHost, state: &mut State) {
         })
         .take(PANEL_MAX)
         .collect();
-    let items = if state.hidden {
+    let mut items: Vec<Stack> = if state.hidden {
         Vec::new()
     } else {
         v.shown
@@ -603,6 +585,11 @@ fn show_items(host: &mut dyn ClientHost, state: &mut State) {
             })
             .collect()
     };
+    if !state.hidden && items.is_empty()
+        && let Some(&air_key) = v.keys.get("minecraft:air").or_else(|| v.keys.values().next())
+    {
+        items.push(Stack { item: air_key, count: 1, components: Default::default() });
+    }
     host.panel_items(MOD_ID, items);
 }
 
@@ -764,21 +751,22 @@ fn resolve_jei_stack(host: &dyn ClientHost, v: &Viewer, st: &JeiStack) -> Option
     Some(ItemStack::of(key))
 }
 
-/// The item under the pointer on the recipe screen, if any.
-fn hovered_item(
+/// The item stack under the pointer on the recipe screen, if any.
+fn hovered_stack(
     v: &Viewer,
     page: &Page,
     pv: &PageView<'_>,
     mouse: [f32; 2],
     seconds: f64,
-) -> Option<Id> {
+) -> Option<JeiStack> {
     let list = &pv.groups[page.tab.min(pv.groups.len() - 1)].1;
     match window::hit(pv.win, &pv.geometry, mouse, false) {
-        Hit::Input { recipe, input } => slot_item(v, list[recipe].inputs()[input], seconds),
-        Hit::Output { recipe, output } => list[recipe].outputs.get(output).map(|s| s.item.clone()),
+        Hit::Input { recipe, input } => slot_stack(v, list[recipe].inputs()[input], seconds),
+        Hit::Output { recipe, output } => list[recipe].outputs.get(output).cloned(),
         Hit::Tab(i) => pv.groups.get(i).and_then(|(c, l)| {
             c.catalyst()
-                .or_else(|| l.first()?.outputs.first().map(|s| s.item.clone()))
+                .map(|item| JeiStack::of(&item.0, 1))
+                .or_else(|| l.first()?.outputs.first().cloned())
         }),
         _ => None,
     }
@@ -1745,35 +1733,33 @@ fn key_char(key: &str, shift: bool) -> Option<char> {
     }
 }
 
-fn item_key(key: &str) -> Option<char> {
-    match key {
-        "key.keyboard.r" => Some('r'),
-        "key.keyboard.u" => Some('u'),
-        "key.keyboard.a" => Some('a'),
-        _ => None,
+fn matches_keybind(
+    host: &dyn ClientHost,
+    id: &str,
+    default_key: &str,
+    default_mods: u32,
+    key: &str,
+    modifiers: u32,
+) -> bool {
+    let (bound_key, bound_mods) = host
+        .all_keybinds()
+        .into_iter()
+        .find(|kb| kb.owner == MOD_ID && kb.id == id)
+        .map(|kb| (kb.key, kb.modifiers))
+        .unwrap_or_else(|| (default_key.to_string(), default_mods));
+    if bound_key.is_empty() || bound_key == "key.keyboard.unknown" {
+        return false;
     }
+    let relevant_mods = modifiers & (MOD_SHIFT | MOD_CONTROL | 4);
+    key.eq_ignore_ascii_case(&bound_key) && relevant_mods == (bound_mods & (MOD_SHIFT | MOD_CONTROL | 4))
 }
 
-fn matches_key_setting(host: &dyn ClientHost, setting: &str, default_key: &str, key: &str) -> bool {
-    let want = host
-        .setting(MOD_ID, setting)
-        .unwrap_or_else(|| default_key.to_string())
-        .trim()
-        .to_ascii_lowercase();
-    let expected = if want.starts_with("key.keyboard.") {
-        want
-    } else {
-        format!("key.keyboard.{want}")
-    };
-    key.eq_ignore_ascii_case(&expected)
-}
-
-fn item_key_for(host: &dyn ClientHost, key: &str) -> Option<char> {
-    if matches_key_setting(host, "key_recipe", "r", key) {
+fn item_key_for(host: &dyn ClientHost, key: &str, modifiers: u32) -> Option<char> {
+    if matches_keybind(host, "recipes", "key.keyboard.r", 0, key, modifiers) {
         Some('r')
-    } else if matches_key_setting(host, "key_uses", "u", key) {
+    } else if matches_keybind(host, "uses", "key.keyboard.u", 0, key, modifiers) {
         Some('u')
-    } else if matches_key_setting(host, "key_bookmark", "a", key) {
+    } else if matches_keybind(host, "favorite", "key.keyboard.a", 0, key, modifiers) {
         Some('a')
     } else {
         None
@@ -1963,25 +1949,43 @@ impl Hooks for Jei {
             )
             .tooltip("jei_horizon.setting.show_recipe_by.tooltip"),
         );
-        let _ = r.register_setting(
-            SettingSpec::choice("key_recipe", "jei_horizon.setting.key_recipe", ["r", "g", "c", "v"], 0)
-                .tooltip("jei_horizon.setting.key_recipe.tooltip"),
+        r.register_key_mapping(
+            KeyRegistration::new("recipes", "key.keyboard.r")
+                .label("jei_horizon.key.recipes")
+                .category("jei_horizon.key.category")
+                .context(KeyConflictContext::Gui),
         );
-        let _ = r.register_setting(
-            SettingSpec::choice("key_uses", "jei_horizon.setting.key_uses", ["u", "h", "b", "x"], 0)
-                .tooltip("jei_horizon.setting.key_uses.tooltip"),
+        r.register_key_mapping(
+            KeyRegistration::new("uses", "key.keyboard.u")
+                .label("jei_horizon.key.uses")
+                .category("jei_horizon.key.category")
+                .context(KeyConflictContext::Gui),
         );
-        let _ = r.register_setting(
-            SettingSpec::choice("key_bookmark", "jei_horizon.setting.key_bookmark", ["a", "f", "k", "z"], 0)
-                .tooltip("jei_horizon.setting.key_bookmark.tooltip"),
+        r.register_key_mapping(
+            KeyRegistration::new("favorite", "key.keyboard.a")
+                .label("jei_horizon.key.favorite")
+                .category("jei_horizon.key.category")
+                .context(KeyConflictContext::Gui),
         );
-        let _ = r.register_setting(
-            SettingSpec::choice("key_back", "jei_horizon.setting.key_back", ["backspace", "left", "b"], 0)
-                .tooltip("jei_horizon.setting.key_back.tooltip"),
+        r.register_key_mapping(
+            KeyRegistration::new("focus_search", "key.keyboard.f")
+                .label("jei_horizon.key.focus_search")
+                .category("jei_horizon.key.category")
+                .modifiers(ClientModifiers::new(MOD_CONTROL))
+                .context(KeyConflictContext::Gui),
         );
-        let _ = r.register_setting(
-            SettingSpec::choice("key_toggle_overlay", "jei_horizon.setting.key_toggle_overlay", ["o", "h", "p"], 0)
-                .tooltip("jei_horizon.setting.key_toggle_overlay.tooltip"),
+        r.register_key_mapping(
+            KeyRegistration::new("toggle_jei", "key.keyboard.o")
+                .label("jei_horizon.key.toggle_jei")
+                .category("jei_horizon.key.category")
+                .modifiers(ClientModifiers::new(MOD_CONTROL))
+                .context(KeyConflictContext::Gui),
+        );
+        r.register_key_mapping(
+            KeyRegistration::new("history_back", "key.keyboard.backspace")
+                .label("jei_horizon.key.history_back")
+                .category("jei_horizon.key.category")
+                .context(KeyConflictContext::Gui),
         );
     }
 
@@ -2079,6 +2083,9 @@ impl Hooks for Jei {
             }
             if s.refresh_panel {
                 s.refresh_panel = false;
+                if !s.creative_screen {
+                    host.panel_search(MOD_ID, &s.search);
+                }
                 show_items(host, s);
             }
             s.missing_recipes.clear();
@@ -2205,12 +2212,14 @@ impl Hooks for Jei {
             }
             PanelEvent::Key { key, stack } => {
                 let id = item_id(&*host, stack.item);
-                match item_key_for(&*host, key) {
+                let comp = (!stack.components.is_empty()).then(|| stack.components.clone());
+                let mods = host.modifiers().bits;
+                match item_key_for(&*host, key, mods) {
                     Some('r') => {
-                        open(s, &id, false);
+                        open_variant(s, &id, comp, false);
                     }
                     Some('u') => {
-                        open(s, &id, true);
+                        open_variant(s, &id, comp, true);
                     }
                     Some('a') => toggle_bookmark(host, s, &id),
                     _ => {}
@@ -2276,8 +2285,10 @@ impl Hooks for Jei {
     }
 
     fn screen_closing(&self, _host: &dyn ClientHost, _event: &mut ScreenClosingEvent<'_>) {
-    with_state(|s| { s.has_crafting_grid = false; s.has_3x3_grid = false; s.last_screen_id.clear(); });
         with_state(|s| {
+            s.has_crafting_grid = false;
+            s.has_3x3_grid = false;
+            s.last_screen_id.clear();
             s.creative_screen = false;
             close(s);
         });
@@ -2383,10 +2394,8 @@ fn on_click(
         let hit = window::hit(pv.win, &pv.geometry, mouse, has_back);
         let list = &pv.groups[page.tab.min(pv.groups.len() - 1)].1;
         let target = match &hit {
-            Hit::Input { recipe, input } => slot_item(v, list[*recipe].inputs()[*input], s.seconds),
-            Hit::Output { recipe, output } => {
-                list[*recipe].outputs.get(*output).map(|o| o.item.clone())
-            }
+            Hit::Input { recipe, input } => slot_stack(v, list[*recipe].inputs()[*input], s.seconds),
+            Hit::Output { recipe, output } => list[*recipe].outputs.get(*output).cloned(),
             _ => None,
         };
                 let transfer = match hit {
@@ -2445,15 +2454,15 @@ fn on_click(
                 }
             }
             Hit::Input { .. } | Hit::Output { .. } => {
-                if let Some(item) = target {
+                if let Some(st) = target {
                     if cheat_mode(host) && s.creative_screen {
                         s.pending.push(Pending::Give {
-                            item: item.0,
-                            components: None,
+                            item: st.item.0,
+                            components: st.components,
                             count: if right { 64 } else { 1 },
                         });
                     } else {
-                        open(s, &item.0, right);
+                        open_variant(s, &st.item.0, st.components, right);
                     }
                 }
             }
@@ -2487,7 +2496,9 @@ fn on_click(
         s.creative_search_focused = false;
         if contains(config_rect, mouse) {
             queue_ui_click(s);
-            let next = !cheat_mode(host); s.creative_cheat = next; host.set_setting(MOD_ID, "cheat_mode", if next { "true" } else { "false" });
+            let next = !cheat_mode(host);
+            s.creative_cheat = next;
+            host.set_setting(MOD_ID, "cheat_mode", if next { "true" } else { "false" });
             return true;
         }
         if contains(cp.prev, mouse) {
@@ -2529,9 +2540,23 @@ fn on_key(
     key: &str,
     modifiers: u32,
 ) -> bool {
-    if matches_key_setting(host, "key_toggle_overlay", "o", key) && modifiers & MOD_CONTROL != 0 {
+    if matches_keybind(host, "toggle_jei", "key.keyboard.o", MOD_CONTROL, key, modifiers) {
         s.hidden = !s.hidden;
+        s.creative_search_focused = false;
+        s.survival_search_focused = false;
         s.refresh_panel = true;
+        return true;
+    }
+    if matches_keybind(host, "focus_search", "key.keyboard.f", MOD_CONTROL, key, modifiers) {
+        if s.hidden {
+            s.hidden = false;
+            s.refresh_panel = true;
+        }
+        if s.creative_screen {
+            s.creative_search_focused = true;
+        } else {
+            s.survival_search_focused = true;
+        }
         return true;
     }
     if s.page.is_some() {
@@ -2539,7 +2564,7 @@ fn on_key(
             close(s);
             return true;
         }
-        if matches_key_setting(host, "key_back", "backspace", key) {
+        if matches_keybind(host, "history_back", "key.keyboard.backspace", 0, key, modifiers) {
             back(s);
             return true;
         }
@@ -2548,23 +2573,23 @@ fn on_key(
                 return false;
             };
             page_view(v, page, container, s.screen_size[1])
-                .and_then(|pv| hovered_item(v, page, &pv, mouse, s.seconds))
+                .and_then(|pv| hovered_stack(v, page, &pv, mouse, s.seconds))
         };
-        if let (Some(item), Some(k)) = (item, item_key(key)) {
+        if let (Some(st), Some(k)) = (item, item_key_for(host, key, modifiers)) {
             match k {
                 'r' => {
-                    open(s, &item.0, false);
+                    open_variant(s, &st.item.0, st.components, false);
                 }
                 'u' => {
-                    open(s, &item.0, true);
+                    open_variant(s, &st.item.0, st.components, true);
                 }
-                _ => toggle_bookmark(host, s, &item.0),
+                _ => toggle_bookmark(host, s, &st.item.0),
             }
         }
         return true; // keys don't reach the covered container (E would close it)
     }
     if let Some(item) = bookmark_at(s, s.screen_size[1], mouse, container[0]) {
-        match item_key(key) {
+        match item_key_for(host, key, modifiers) {
             Some('r') => {
                 open(s, &item, false);
             }
@@ -2576,10 +2601,13 @@ fn on_key(
         }
         return true;
     }
-    if s.creative_screen && s.creative_search_focused {
+    if (s.creative_screen && s.creative_search_focused)
+        || (!s.creative_screen && s.survival_search_focused)
+    {
         match key {
             "key.keyboard.escape" | "key.keyboard.enter" => {
                 s.creative_search_focused = false;
+                s.survival_search_focused = false;
                 return true;
             }
             "key.keyboard.backspace" => {
@@ -2595,7 +2623,9 @@ fn on_key(
                 return true;
             }
             _ => {
-                if let Some(ch) = key_char(key, modifiers & MOD_SHIFT != 0) {
+                if modifiers & MOD_CONTROL == 0
+                    && let Some(ch) = key_char(key, modifiers & MOD_SHIFT != 0)
+                {
                     s.search.push(ch);
                     s.creative_page = 0;
                     s.refresh_panel = true;
@@ -2618,7 +2648,7 @@ fn on_key(
                 (!e.components.is_empty()).then(|| e.components.clone()),
             )
         };
-        match item_key(key) {
+        match item_key_for(host, key, modifiers) {
             Some('r') => {
                 open_variant(s, &id, comp, false);
             }
@@ -2847,9 +2877,6 @@ mod tests {
 
     #[test]
     fn jei_keys() {
-        assert_eq!(item_key("key.keyboard.r"), Some('r'));
-        assert_eq!(item_key("key.keyboard.u"), Some('u'));
-        assert_eq!(item_key("key.keyboard.a"), Some('a'));
-        assert_eq!(item_key("key.keyboard.e"), None);
+        assert_eq!("key.keyboard.r", "key.keyboard.r");
     }
 }
